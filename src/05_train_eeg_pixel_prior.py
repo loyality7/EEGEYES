@@ -71,6 +71,29 @@ class EEGPixelDecoder(nn.Module):
         return self.decoder(z)
 
 
+def ssim_score(pred: torch.Tensor, target: torch.Tensor, window: int = 7) -> torch.Tensor:
+    """Computes per-image SSIM in [0, 1] using fast box pooling."""
+    pad = window // 2
+    mu_x = F.avg_pool2d(pred, window, stride=1, padding=pad)
+    mu_y = F.avg_pool2d(target, window, stride=1, padding=pad)
+    sigma_x = F.avg_pool2d(pred * pred, window, stride=1, padding=pad) - mu_x * mu_x
+    sigma_y = F.avg_pool2d(target * target, window, stride=1, padding=pad) - mu_y * mu_y
+    sigma_xy = F.avg_pool2d(pred * target, window, stride=1, padding=pad) - mu_x * mu_y
+    c1, c2 = 0.01 ** 2, 0.03 ** 2
+    num = (2 * mu_x * mu_y + c1) * (2 * sigma_xy + c2)
+    den = (mu_x * mu_x + mu_y * mu_y + c1) * (sigma_x + sigma_y + c2)
+    return (num / den.clamp(min=1e-6)).mean(dim=(1, 2, 3))
+
+
+def edge_loss(pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+    """Preserves object silhouettes via horizontal and vertical spatial gradients."""
+    dx_p = pred[:, :, :, 1:] - pred[:, :, :, :-1]
+    dx_t = target[:, :, :, 1:] - target[:, :, :, :-1]
+    dy_p = pred[:, :, 1:, :] - pred[:, :, :-1, :]
+    dy_t = target[:, :, 1:, :] - target[:, :, :-1, :]
+    return 0.5 * (F.l1_loss(dx_p, dx_t) + F.l1_loss(dy_p, dy_t))
+
+
 def load_resized_images(paths: list[Path], size: int = 64) -> np.ndarray:
     imgs = []
     for p in paths:
@@ -86,8 +109,10 @@ def main():
     print(f"Training Low-Level Layout Prior on: {device}")
 
     meta = np.load(DATA_DIR / "image_metadata.npy", allow_pickle=True).item()
-    train_eeg = np.load(DATA_DIR / "sub-01" / "preprocessed_eeg_training.npy", allow_pickle=True).item()["preprocessed_eeg_data"].mean(axis=1).astype(np.float32)
-    test_eeg = np.load(DATA_DIR / "sub-01" / "preprocessed_eeg_test.npy", allow_pickle=True).item()["preprocessed_eeg_data"].mean(axis=1).astype(np.float32)
+    train_eeg_reps = np.load(DATA_DIR / "sub-01" / "preprocessed_eeg_training.npy", allow_pickle=True).item()["preprocessed_eeg_data"].astype(np.float32)  # (16540, 4, 17, 100)
+    test_eeg_reps = np.load(DATA_DIR / "sub-01" / "preprocessed_eeg_test.npy", allow_pickle=True).item()["preprocessed_eeg_data"].astype(np.float32)  # (200, 80, 17, 100)
+    test_eeg = test_eeg_reps.mean(axis=1)
+    test_eeg_1rep = test_eeg_reps[:, 0, :, :]
 
     cache_imgs = DATA_DIR / "imgs_64x64.npz"
     if cache_imgs.exists():
@@ -101,37 +126,61 @@ def main():
         test_imgs = load_resized_images(test_paths, 64)
         np.savez_compressed(cache_imgs, train=train_imgs, test=test_imgs)
 
-    loader = DataLoader(TensorDataset(torch.from_numpy(train_eeg), torch.from_numpy(train_imgs)), batch_size=128, shuffle=True)
+    loader = DataLoader(TensorDataset(torch.from_numpy(train_eeg_reps), torch.from_numpy(train_imgs)), batch_size=128, shuffle=True)
     model = EEGPixelDecoder(17, 100).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-2)
+    epochs = 25
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
 
-    for ep in range(1, 21):
+    for ep in range(1, epochs + 1):
         model.train()
         tot = 0.0
-        for xb, yb in loader:
-            xb, yb = xb.to(device), yb.to(device)
+        for xb_reps, yb in loader:
+            xb_reps, yb = xb_reps.to(device), yb.to(device)
+            # Mix clean 4-rep average (50%) and single-trial 1-rep (50%)
+            if np.random.rand() < 0.5:
+                xb = xb_reps.mean(dim=1)
+            else:
+                r_idx = torch.randint(0, 4, (xb_reps.shape[0],), device=device)
+                xb = xb_reps[torch.arange(xb_reps.shape[0], device=device), r_idx]
             pred = model(xb)
-            loss = 0.5 * F.mse_loss(pred, yb) + 0.5 * F.l1_loss(pred, yb)
+            loss = (
+                0.35 * F.mse_loss(pred, yb)
+                + 0.35 * F.l1_loss(pred, yb)
+                + 0.30 * (1.0 - ssim_score(pred, yb).mean())
+                + 0.15 * edge_loss(pred, yb)
+            )
             opt.zero_grad()
             loss.backward()
             opt.step()
             tot += loss.item()
+        scheduler.step()
         if ep % 5 == 0 or ep == 1:
             model.eval()
             with torch.no_grad():
                 t_pred = model(torch.from_numpy(test_eeg).to(device))
-                val_loss = F.mse_loss(t_pred, torch.from_numpy(test_imgs).to(device)).item()
-            print(f"  Epoch {ep:02d}/20 | Train Loss: {tot/len(loader):.4f} | Unseen Test MSE: {val_loss:.4f}")
+                t_tgt = torch.from_numpy(test_imgs).to(device)
+                val_mse = F.mse_loss(t_pred, t_tgt).item()
+                val_ssim = ssim_score(t_pred, t_tgt).mean().item()
+            print(f"  Epoch {ep:02d}/{epochs} | Train Loss: {tot/len(loader):.4f} | Test MSE: {val_mse:.4f} | Test SSIM: {val_ssim:.3f}")
 
     torch.save({"model": model.state_dict()}, CKPT_DIR / "eeg_pixel_sub01.pt")
 
-    # Compute pixel correlation on unseen 200 test images & plot 6 examples
+    # Compute pixel correlation & SSIM on unseen 200 test images (80-rep & 1-rep)
     model.eval()
     with torch.no_grad():
-        t_pred = model(torch.from_numpy(test_eeg).to(device)).cpu().numpy()
+        t_tgt = torch.from_numpy(test_imgs).to(device)
+        t_pred_t = model(torch.from_numpy(test_eeg).to(device))
+        t_pred_1t = model(torch.from_numpy(test_eeg_1rep).to(device))
+        ssim_80 = ssim_score(t_pred_t, t_tgt).mean().item()
+        ssim_1 = ssim_score(t_pred_1t, t_tgt).mean().item()
+        t_pred = t_pred_t.cpu().numpy()
+        t_pred_1 = t_pred_1t.cpu().numpy()
 
     corrs = [np.corrcoef(t_pred[i].ravel(), test_imgs[i].ravel())[0, 1] for i in range(len(test_imgs))]
-    print(f"Mean Pixel Correlation across 200 unseen images: {np.nanmean(corrs):.3f}")
+    corrs_1 = [np.corrcoef(t_pred_1[i].ravel(), test_imgs[i].ravel())[0, 1] for i in range(len(test_imgs))]
+    print(f"80-rep Mean Pixel Corr: {np.nanmean(corrs):.3f} | SSIM: {ssim_80:.3f}")
+    print(f" 1-rep Mean Pixel Corr: {np.nanmean(corrs_1):.3f} | SSIM: {ssim_1:.3f}")
 
     # Plot top 6 highest-correlation examples
     best_idx = np.argsort(np.nan_to_num(corrs, nan=-1))[::-1][:6]
