@@ -1,11 +1,11 @@
-# EEGEYES — Turning Brainwaves Into Images
+# EEGEYES — Single-Trial & Few-Channel EEG-to-Image Reconstruction
 
-> **In plain English:** You wear an EEG headset, look at (or imagine) an object for 1 second, and **EEGEYES** turns your brainwaves back into a picture on screen — without needing a hospital MRI machine, 64 lab wires, or staring at the same image 80 times.
+**EEGEYES** reconstructs visual stimuli and mental imagery directly from 1-second human scalp EEG — targeting **single-trial (`1-rep`)**, **few-channel (`8-ch`)**, and **zero-shot** decoding without fMRI or high-density lab caps.
 
-### How It Works (3 Simple Steps)
-1. **Rough Shape & Color Sketch (`Stage A`):** Reads early brainwaves to draw a blurry layout of colors and shapes (`scripts/train/train_pixel_prior.py`).
-2. **Object Meaning (`Stage B`):** Decodes *what* the object is into `CLIP` space — even from **just 1 look** or **only 8 back-of-head sensors** (`scripts/train/train_clip_v3.py`).
-3. **Final Image (`Diffusion`):** Combines the blurry sketch + decoded meaning inside `SDXL-Turbo` to draw the final picture ([notebooks/EEGEYES_Colab.ipynb](notebooks/EEGEYES_Colab.ipynb)).
+### Architecture Overview
+1. **Stage A — Spatial & Color Layout Prior (`scripts/train/train_pixel_prior.py`):** Predicts a `64×64` structural layout prior directly from EEG using MSE, L1, SSIM, and spatial gradient losses.
+2. **Stage B — Semantic CLIP Alignment (`scripts/train/train_clip_v3.py`):** Maps 1-second EEG (including single-trial and 8-channel occipital subsets) into `512-D` `CLIP` (`ViT-B-32`) space via multi-scale temporal convolutions, channel squeeze-excitation, and clean-to-noisy consistency.
+3. **Diffusion Reconstruction ([notebooks/EEGEYES_Colab.ipynb](notebooks/EEGEYES_Colab.ipynb)):** Bridges the EEG-predicted `CLIP` vector into text-aligned conditioning and refines the `64×64` layout prior with `SDXL-Turbo`.
 
 ---
 
