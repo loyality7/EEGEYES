@@ -1,11 +1,13 @@
-# EEGEYES — Single-Trial & Few-Channel EEG-to-Image Reconstruction
+# EEGEYES
 
-**EEGEYES** reconstructs visual stimuli and mental imagery directly from 1-second human scalp EEG — targeting **single-trial (`1-rep`)**, **few-channel (`8-ch`)**, and **zero-shot** decoding without fMRI or high-density lab caps.
+**Problem:** Existing EEG-to-image models rely on 64-channel hospital caps, average 40–80 repeated trials per image, and fail when moving from seen photos to mental imagery or affordable headsets.
 
-### Architecture Overview
-1. **Stage A — Spatial & Color Layout Prior (`scripts/train/train_pixel_prior.py`):** Predicts a `64×64` structural layout prior directly from EEG using MSE, L1, SSIM, and spatial gradient losses.
-2. **Stage B — Semantic CLIP Alignment (`scripts/train/train_clip_v3.py`):** Maps 1-second EEG (including single-trial and 8-channel occipital subsets) into `512-D` `CLIP` (`ViT-B-32`) space via multi-scale temporal convolutions, channel squeeze-excitation, and clean-to-noisy consistency.
-3. **Diffusion Reconstruction ([notebooks/EEGEYES_Colab.ipynb](notebooks/EEGEYES_Colab.ipynb)):** Bridges the EEG-predicted `CLIP` vector into text-aligned conditioning and refines the `64×64` layout prior with `SDXL-Turbo`.
+**Solution:** EEGEYES trains a lightweight brain-to-image pipeline designed to work from **1 single trial** and **8 occipital sensors**, separating **spatial layout** (shape/color) from **object semantics** (`CLIP`) before Diffusion reconstruction.
+
+### How It Works
+1. **Layout Prior (`scripts/train/train_pixel_prior.py`):** Predicts a `64×64` color and shape layout from 1 second of EEG using MSE, L1, SSIM, and edge losses.
+2. **Semantic Alignment (`scripts/train/train_clip_v3.py`):** Maps single-trial and 8-channel EEG into `512-D` `CLIP` space using multi-scale temporal convolutions, channel attention, and clean-to-noisy consistency.
+3. **Image Generation ([notebooks/EEGEYES_Colab.ipynb](notebooks/EEGEYES_Colab.ipynb)):** Translates the EEG-predicted `CLIP` vector into text-aligned conditioning and refines the `64×64` layout with `SDXL-Turbo`.
 
 ---
 
