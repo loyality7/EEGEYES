@@ -1,36 +1,47 @@
-# EEGEYES — Zero-Shot Visual Decoding & EEG-to-Image Reconstruction
+# EEGEYES — Single-Trial & Consumer-Ready EEG-to-Image Reconstruction
 
-Independent Neuro-AI research mapping 64-channel human scalp EEG (`THINGS-EEG2`) into `CLIP` (`ViT-B-32`) vision-language space and `64×64` spatial layout priors for zero-shot object retrieval and Diffusion-guided image reconstruction.
+Independent Neuro-AI research decoding **1-second human scalp EEG** into `CLIP` (`ViT-B-32`) vision-language embeddings and `64×64` spatial layout priors for **zero-shot object retrieval** and **Diffusion-guided image reconstruction** — targeting **single-trial (`1-rep`)**, **few-channel (`8-ch`)**, and **mental imagery** decoding.
 
 ---
 
-## Literature Benchmark (`THINGS-EEG2`, Subject `01`, 200-Way Zero-Shot)
+## Verified Benchmarks (`THINGS-EEG2`, Subject `01`, 200 Unseen Categories)
 *(Random guessing across 200 unseen categories = `0.5%` Top-1 / `2.5%` Top-5)*
 
-| Method | Top-1 Accuracy | Top-5 Accuracy | Top-10 Accuracy |
-| :--- | :---: | :---: | :---: |
-| **Random Chance** | `0.5%` | `2.5%` | `5.0%` |
-| **NICE** *(Literature Baseline)* | `19.3%` | `49.3%` | — |
-| **ATM-S** *([arXiv:2403.07721](https://arxiv.org/abs/2403.07721))* | `28.6%` | `58.5%` | — |
-| **EEGEYES v1** *(ConvNet, `src/03_train_eeg_clip.py`)* | `26.0%` | `64.0%` | `79.0%` |
-| **EEGEYES v2** *(Transformer + Conv + InfoNCE+MSE, `src/03b_train_eeg_clip_v2.py`)* | **`30.5%`** | **`65.5%`** | **`79.5%`** |
+| Method | Channels | 1-Look Top-1 | 80-Look Top-1 | 80-Look Top-5 | 80-Look Top-10 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Random Chance** | — | `0.5%` | `0.5%` | `2.5%` | `5.0%` |
+| **NICE** *(Literature Baseline)* | 17 | — | `19.3%` | `49.3%` | — |
+| **ATM-S** *([arXiv:2403.07721](https://arxiv.org/abs/2403.07721))* | 17 | — | `28.6%` | `58.5%` | — |
+| **EEGEYES v1** *(ConvNet, `legacy/`)* | 17 | — | `26.0%` | `64.0%` | `79.0%` |
+| **EEGEYES v2** *(Transformer + Conv, `legacy/`)* | 17 | `4.0%` | `30.5%` | `65.5%` | `79.5%` |
+| **EEGEYES v3 (8ch)** *(`O1, Oz, O2, PO7, PO3, POz, PO4, PO8`)* | **8** | **`8.5%`** *(6.5% mean)* | **`28.5%`** | **`59.0%`** | **`75.0%`** |
+| **EEGEYES v3 (17ch)** *(`scripts/train/train_clip_v3.py`)* | **17** | **`8.5%`** *(7.1% mean)* | **`34.5%`** | **`67.5%`** | **`83.0%`** |
 
-### Single-Look vs. Trial-Averaging (`EEGEYES v2` Honest Breakdown)
-| Test Averaging | Top-1 | Top-5 | Top-10 |
-| :--- | :---: | :---: | :---: |
-| **`1` rep** *(single noisy look)* | `4.0%` | `19.5%` | `27.5%` |
-| **`4` reps** | `16.5%` | `41.5%` | `54.5%` |
-| **`20` reps** | `21.0%` | `55.0%` | `72.5%` |
-| **`80` reps** | **`30.5%`** | **`65.5%`** | **`79.5%`** |
+### Stage A Layout Prior & Mental Imagery
+- **Low-Level `64×64` Layout Prior (`scripts/train/train_pixel_prior.py`, MSE + L1 + SSIM + Edge):**
+  **`0.314`** mean pixel correlation (`SSIM = 0.330`) on 80-look; **`0.256`** (`SSIM = 0.318`) on 1-look.
+- **Mental Imagery (`scripts/train/train_imagination.py`, `ThoughtViz` 14-ch Emotiv EPOC):**
+  **`73.7%`** Top-1 (`82.8%` Top-3) across 10 imagined object classes directly in `512-D CLIP` space.
+- **Google Colab `EEG → Image` Pipeline:** [notebooks/EEGEYES_Colab.ipynb](notebooks/EEGEYES_Colab.ipynb) combines the `64×64` layout prior + `EEGEYES v3` + a zero-shot `CLIP Image → Text` bridge with `SDXL-Turbo`.
 
 ![Zero-Shot Retrieval Curve](results/03_zeroshot_retrieval_curve.png)
-
-### Visual Retrieval & Low-Level Layout Prior
-![Top-5 Retrieval Examples](results/04_top5_retrieval_examples.png)
 ![Blurry Layout Prior](results/05_blurry_prior_samples.png)
 
-- **Low-Level `64×64` Layout Prior (`src/05_train_eeg_pixel_prior.py`):** **`0.280`** mean pixel correlation across `200` unseen images (up to `r = 0.84`).
-- **Google Colab `EEG → Image` Pipeline:** Open [notebooks/EEGEYES_Colab.ipynb](https://colab.research.google.com/github/loyality7/EEGEYES/blob/main/notebooks/EEGEYES_Colab.ipynb) on a `T4` / `L4` GPU to combine the `64×64` layout prior + `EEGEYES v2` CLIP prediction with `SDXL-Turbo` (`Img2Img`).
+---
+
+## Project Structure
+
+```text
+EEGEYES/
+├── eeg_eyes/                   # Reusable models (EEGEncoderV3, EEGPixelDecoder, ImageryBridgeModel) & losses
+├── scripts/
+│   ├── data/                   # download_thingseeg.py, explore_thingseeg.py, extract_clip.py
+│   ├── train/                  # train_clip_v3.py, train_pixel_prior.py, train_imagination.py
+│   └── eval/                   # visualize_predictions.py
+├── legacy/                     # Early v1/v2 baselines kept for reference
+├── notebooks/                  # EEGEYES_Colab.ipynb (end-to-end Colab T4 Diffusion demo)
+└── results/                    # Saved plots & benchmark figures
+```
 
 ---
 
@@ -42,12 +53,11 @@ uv venv --python 3.11 .venv
 uv pip install --python .venv/Scripts/python.exe torch torchvision --index-url https://download.pytorch.org/whl/cu126
 uv pip install --python .venv/Scripts/python.exe open_clip_torch numpy scipy matplotlib scikit-learn requests tqdm pillow
 
-# 2. Download THINGS-EEG2 Subject 1 + images (~1.65 GB)
-.venv/Scripts/python.exe src/download_thingseeg.py
+# 2. Download THINGS-EEG2 Subject 01 + extract CLIP embeddings
+.venv/Scripts/python.exe scripts/data/download_thingseeg.py
+.venv/Scripts/python.exe scripts/data/extract_clip.py
 
-# 3. Explore ERP, extract CLIP embeddings, train v2 & layout prior
-.venv/Scripts/python.exe src/01_explore_thingseeg.py
-.venv/Scripts/python.exe src/02_extract_clip.py
-.venv/Scripts/python.exe src/03b_train_eeg_clip_v2.py
-.venv/Scripts/python.exe src/05_train_eeg_pixel_prior.py
+# 3. Train EEGEYES v3 (1-rep + 80-rep) and Stage A Layout Prior
+.venv/Scripts/python.exe scripts/train/train_clip_v3.py
+.venv/Scripts/python.exe scripts/train/train_pixel_prior.py
 ```

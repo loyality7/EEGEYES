@@ -10,7 +10,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from PIL import Image
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "datasets" / "things_eeg2"
 OUT_DIR = ROOT_DIR / "results"
 OUT_DIR.mkdir(parents=True, exist_ok=True)

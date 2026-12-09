@@ -15,14 +15,14 @@ import matplotlib.pyplot as plt
 import torch
 from PIL import Image
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "datasets" / "things_eeg2"
 CKPT_PATH = ROOT_DIR / "checkpoints" / "eeg_clip_sub01.pt"
 OUT_PATH = ROOT_DIR / "results" / "04_top5_retrieval_examples.png"
 
 
 def load_encoder():
-    spec = importlib.util.spec_from_file_location("train_mod", ROOT_DIR / "src" / "03_train_eeg_clip.py")
+    spec = importlib.util.spec_from_file_location("train_mod", ROOT_DIR / "legacy" / "03_train_eeg_clip_v1.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod.EEGEncoder

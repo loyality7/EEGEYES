@@ -14,7 +14,7 @@ import open_clip
 from PIL import Image
 from tqdm import tqdm
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT_DIR / "datasets" / "things_eeg2"
 OUT_PATH = DATA_DIR / "clip_vitb32_features.npz"
 
