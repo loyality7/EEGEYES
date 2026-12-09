@@ -31,6 +31,9 @@
   **`73.7%`** Top-1 (`82.8%` Top-3) across 10 imagined object classes directly in `512-D CLIP` space.
 - **Google Colab `EEG → Image` Pipeline:** [notebooks/EEGEYES_Colab.ipynb](notebooks/EEGEYES_Colab.ipynb) combines the `64×64` layout prior + `EEGEYES v3` + a zero-shot `CLIP Image → Text` bridge with `SDXL-Turbo`.
 
+### End-to-End `EEG → Image` Reconstruction (`SDXL-Turbo` on Unseen Categories)
+![EEG to Image Reconstruction](results/06_colab_eeg_to_image.jpg)
+
 ![Zero-Shot Retrieval Curve](results/03_zeroshot_retrieval_curve.png)
 ![Blurry Layout Prior](results/05_blurry_prior_samples.png)
 
