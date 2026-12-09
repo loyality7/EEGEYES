@@ -1,6 +1,11 @@
-# EEGEYES — Single-Trial & Consumer-Ready EEG-to-Image Reconstruction
+# EEGEYES — Turning Brainwaves Into Images
 
-Independent Neuro-AI research decoding **1-second human scalp EEG** into `CLIP` (`ViT-B-32`) vision-language embeddings and `64×64` spatial layout priors for **zero-shot object retrieval** and **Diffusion-guided image reconstruction** — targeting **single-trial (`1-rep`)**, **few-channel (`8-ch`)**, and **mental imagery** decoding.
+> **In plain English:** You wear an EEG headset, look at (or imagine) an object for 1 second, and **EEGEYES** turns your brainwaves back into a picture on screen — without needing a hospital MRI machine, 64 lab wires, or staring at the same image 80 times.
+
+### How It Works (3 Simple Steps)
+1. **Rough Shape & Color Sketch (`Stage A`):** Reads early brainwaves to draw a blurry layout of colors and shapes (`scripts/train/train_pixel_prior.py`).
+2. **Object Meaning (`Stage B`):** Decodes *what* the object is into `CLIP` space — even from **just 1 look** or **only 8 back-of-head sensors** (`scripts/train/train_clip_v3.py`).
+3. **Final Image (`Diffusion`):** Combines the blurry sketch + decoded meaning inside `SDXL-Turbo` to draw the final picture ([notebooks/EEGEYES_Colab.ipynb](notebooks/EEGEYES_Colab.ipynb)).
 
 ---
 
