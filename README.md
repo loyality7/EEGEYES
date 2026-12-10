@@ -21,8 +21,10 @@
 | **ATM-S** *([arXiv:2403.07721](https://arxiv.org/abs/2403.07721))* | 17 | — | `28.6%` | `58.5%` | — |
 | **EEGEYES v1** *(ConvNet, `legacy/`)* | 17 | — | `26.0%` | `64.0%` | `79.0%` |
 | **EEGEYES v2** *(Transformer + Conv, `legacy/`)* | 17 | `4.0%` | `30.5%` | `65.5%` | `79.5%` |
-| **EEGEYES v3 (8ch)** *(`O1, Oz, O2, PO7, PO3, POz, PO4, PO8`)* | **8** | **`8.5%`** *(6.5% mean)* | **`28.5%`** | **`59.0%`** | **`75.0%`** |
-| **EEGEYES v3 (17ch)** *(`scripts/train/train_clip_v3.py`)* | **17** | **`8.5%`** *(7.1% mean)* | **`34.5%`** | **`67.5%`** | **`83.0%`** |
+| **EEGEYES v3 (8ch)** *(`O1, Oz, O2, PO7, PO3, POz, PO4, PO8`, val-selected)* | **8** | **`7.5%`** *(5.9% mean)* | **`22.0%`** | **`51.5%`** | **`71.0%`** |
+| **EEGEYES v3 (17ch)** *(`scripts/train/train_clip_v3.py`, val-selected)* | **17** | **`5.0%`** *(6.7% mean)* | **`28.5%`** | **`59.5%`** | **`77.5%`** |
+
+> *Protocol note: `EEGEYES v3` trains on `1,454` concepts, selects checkpoints strictly on a `200`-concept disjoint validation split, and evaluates the `200` official `THINGS-EEG2` test concepts only once at the end.*
 
 ### Stage A Layout Prior & Mental Imagery
 - **Low-Level `64×64` Layout Prior (`scripts/train/train_pixel_prior.py`, MSE + L1 + SSIM + Edge):**

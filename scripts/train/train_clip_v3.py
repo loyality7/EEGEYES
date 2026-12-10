@@ -71,10 +71,40 @@ def train_and_eval(ch_indices: list[int] | None = None, tag: str = "17ch"):
 
     n_ch = train_eeg_all.shape[2]
     clip_data = np.load(DATA_DIR / "clip_vitb32_features.npz")
-    train_clip = clip_data["train_emb"].astype(np.float32)
+    train_clip_all = clip_data["train_emb"].astype(np.float32)
     test_clip = torch.from_numpy(clip_data["test_emb"].astype(np.float32)).to(device)
 
-    loader = DataLoader(TensorDataset(torch.from_numpy(train_eeg_all), torch.from_numpy(train_clip)), batch_size=256, shuffle=True, drop_last=True)
+    # Concept-disjoint validation split (200 held-out concepts, 1,454 train concepts)
+    train_concepts = np.asarray(
+        np.load(DATA_DIR / "image_metadata.npy", allow_pickle=True).item()["train_img_concepts"]
+    )
+    unique_concepts = sorted(set(train_concepts.tolist()))
+    rng = np.random.RandomState(42)
+    perm_concepts = rng.permutation(unique_concepts)
+    val_concept_set = set(perm_concepts[:200].tolist())
+
+    val_idx = []
+    seen_val = set()
+    train_idx = []
+    for i, c in enumerate(train_concepts):
+        if c in val_concept_set:
+            if c not in seen_val:
+                seen_val.add(c)
+                val_idx.append(i)
+        else:
+            train_idx.append(i)
+
+    train_idx = np.asarray(train_idx)
+    val_idx = np.asarray(val_idx)
+
+    val_eeg = train_eeg_all[val_idx]  # (200, 4, n_ch, 100)
+    val_clip = torch.from_numpy(train_clip_all[val_idx]).to(device)  # (200, 512)
+
+    train_eeg = train_eeg_all[train_idx]
+    train_clip = train_clip_all[train_idx]
+    print(f"[{tag}] Train: {len(train_idx)} trials ({len(unique_concepts) - len(val_concept_set)} concepts) | Val: {len(val_idx)} concepts (untouched Test: {len(test_eeg)} concepts)")
+
+    loader = DataLoader(TensorDataset(torch.from_numpy(train_eeg), torch.from_numpy(train_clip)), batch_size=256, shuffle=True, drop_last=True)
     model = EEGEncoderV3(n_ch, 100, 512).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=4e-4, weight_decay=2e-2)
     epochs = 45
@@ -104,18 +134,18 @@ def train_and_eval(ch_indices: list[int] | None = None, tag: str = "17ch"):
             tot_loss += loss.item()
 
         scheduler.step()
-        t1_80, t5_80, _ = eval_zeroshot(model, test_eeg, test_clip, device, n_reps=80)
-        t1_1, t5_1, _ = eval_zeroshot(model, test_eeg, test_clip, device, n_reps=1)
-        score = t1_1 + 0.5 * t1_80
+        val_1, val_5_1, _ = eval_zeroshot(model, val_eeg, val_clip, device, n_reps=1)
+        val_4, val_5_4, _ = eval_zeroshot(model, val_eeg, val_clip, device, n_reps=4)
+        score = val_1 + 0.5 * val_4
         if score > best_score:
             best_score = score
             torch.save({"model": model.state_dict(), "n_channels": n_ch, "ch_indices": ch_indices}, ckpt_path)
 
         if ep % 9 == 0 or ep == 1:
-            print(f"  Epoch {ep:02d}/{epochs} | Loss: {tot_loss/len(loader):.3f} | 1-rep Top-1: {t1_1:4.1f}% (Top-5 {t5_1:4.1f}%) | 80-rep Top-1: {t1_80:4.1f}% (Top-5 {t5_80:4.1f}%)")
+            print(f"  Epoch {ep:02d}/{epochs} | Loss: {tot_loss/len(loader):.3f} | Val 1-rep Top-1: {val_1:4.1f}% (Top-5 {val_5_1:4.1f}%) | Val 4-rep Top-1: {val_4:4.1f}% (Top-5 {val_5_4:4.1f}%)")
 
     model.load_state_dict(torch.load(ckpt_path, map_location=device, weights_only=False)["model"])
-    print(f"\n=== EEGEYES v3 ({tag}) FINAL 200-WAY ZERO-SHOT ===")
+    print(f"\n=== EEGEYES v3 ({tag}) FINAL 200-WAY ZERO-SHOT (UNTOUCHED TEST, VAL-SELECTED) ===")
     m1, m5, m10 = eval_all_single_trials(model, test_eeg, test_clip, device)
     print(f"  ALL-80 1-rep mean -> Top-1: {m1:5.1f}% | Top-5: {m5:5.1f}% | Top-10: {m10:5.1f}%")
     for r in [1, 4, 20, 80]:
@@ -125,3 +155,4 @@ def train_and_eval(ch_indices: list[int] | None = None, tag: str = "17ch"):
 
 if __name__ == "__main__":
     train_and_eval(None, "17ch")
+
