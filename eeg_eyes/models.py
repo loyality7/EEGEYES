@@ -139,3 +139,43 @@ class ImageryBridgeModel(nn.Module):
         x = F.interpolate(x, size=100, mode="linear", align_corners=False)
         x = self.spatial_adapter(x)
         return self.backbone(x)
+
+
+class SubjectAffineAdapter(nn.Module):
+    """Per-subject spatial linear alignment + channel normalization initialized at identity."""
+
+    def __init__(self, n_channels: int = 17):
+        super().__init__()
+        self.spatial = nn.Conv1d(n_channels, n_channels, kernel_size=1, bias=True)
+        nn.init.eye_(self.spatial.weight.view(n_channels, n_channels))
+        nn.init.zeros_(self.spatial.bias)
+        self.norm = nn.BatchNorm1d(n_channels)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.norm(self.spatial(x))
+
+
+class MultiSubjectEEGEncoderV3(nn.Module):
+    """Shared EEGEncoderV3 with per-subject affine adapters and a canonical path for unseen subjects."""
+
+    def __init__(self, n_subjects: int = 10, n_channels: int = 17, n_times: int = 100, embed_dim: int = 512):
+        super().__init__()
+        self.adapters = nn.ModuleList([SubjectAffineAdapter(n_channels) for _ in range(n_subjects)])
+        self.canonical_norm = nn.BatchNorm1d(n_channels)
+        self.backbone = EEGEncoderV3(n_channels=n_channels, n_times=n_times, embed_dim=embed_dim)
+
+    @property
+    def logit_scale(self) -> nn.Parameter:
+        return self.backbone.logit_scale
+
+    def forward(self, x: torch.Tensor, subj_ids: torch.Tensor | None = None) -> torch.Tensor:
+        if subj_ids is None:
+            x_aligned = self.canonical_norm(x)
+        else:
+            x_aligned = torch.empty_like(x)
+            for s in torch.unique(subj_ids):
+                mask = subj_ids == s
+                x_aligned[mask] = self.adapters[int(s.item())](x[mask])
+        return self.backbone(x_aligned)
+
+

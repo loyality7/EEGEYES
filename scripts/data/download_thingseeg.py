@@ -1,12 +1,13 @@
 """
-EEGEYES — Download THINGS-EEG2 Subject 1 Preprocessed EEG & Image Set from OSF
-============================================================================
+EEGEYES — Download THINGS-EEG2 Preprocessed EEG (Subjects 01-10) & Image Set from OSF
+======================================================================================
 Sources:
-  - anp5v (Preprocessed EEG): sub-01.zip (~1.02 GB)
+  - anp5v (Preprocessed EEG): sub-01.zip .. sub-10.zip (~1.07 GB each)
   - y63gw (Image set): image_metadata.npy (0.6 MB), test_images.zip (7.8 MB),
                        training_images.zip (624.7 MB)
 """
 
+import argparse
 import zipfile
 from pathlib import Path
 import requests
@@ -18,7 +19,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def get_osf_files(node_id: str) -> dict[str, str]:
-    url = f"https://api.osf.io/v2/nodes/{node_id}/files/osfstorage/"
+    url = f"https://api.osf.io/v2/nodes/{node_id}/files/osfstorage/?page[size]=50"
     resp = requests.get(url, timeout=20).json()
     return {item["attributes"]["name"]: item["links"]["download"] for item in resp.get("data", [])}
 
@@ -49,7 +50,21 @@ def extract_zip(zip_path: Path, out_dir: Path) -> None:
 
 
 def main() -> None:
-    print("Fetching OSF file links for THINGS-EEG2...")
+    parser = argparse.ArgumentParser(description="Download THINGS-EEG2 EEG subjects and images from OSF.")
+    parser.add_argument(
+        "--subjects",
+        nargs="+",
+        type=int,
+        default=[1],
+        help="Subject numbers to download (e.g. --subjects 1 2 3 or --subjects 1..10 via range).",
+    )
+    parser.add_argument("--all-subjects", action="store_true", help="Download all 10 subjects (01-10).")
+    args = parser.parse_args()
+
+    subj_ids = list(range(1, 11)) if args.all_subjects else args.subjects
+    subj_zips = [f"sub-{s:02d}.zip" for s in subj_ids]
+
+    print(f"Fetching OSF file links for THINGS-EEG2 (subjects: {', '.join(f'{s:02d}' for s in subj_ids)})...")
     eeg_files = get_osf_files("anp5v")
     img_files = get_osf_files("y63gw")
 
@@ -57,16 +72,19 @@ def main() -> None:
         (img_files["image_metadata.npy"], DATA_DIR / "image_metadata.npy"),
         (img_files["test_images.zip"], DATA_DIR / "test_images.zip"),
         (img_files["training_images.zip"], DATA_DIR / "training_images.zip"),
-        (eeg_files["sub-01.zip"], DATA_DIR / "sub-01.zip"),
     ]
+    for zname in subj_zips:
+        if zname not in eeg_files:
+            raise KeyError(f"{zname} not found in OSF node anp5v")
+        targets.append((eeg_files[zname], DATA_DIR / zname))
 
     for url, dest in targets:
         download_file(url, dest)
 
-    for zname in ["test_images.zip", "training_images.zip", "sub-01.zip"]:
+    for zname in ["test_images.zip", "training_images.zip", *subj_zips]:
         extract_zip(DATA_DIR / zname, DATA_DIR)
 
-    print("\nAll THINGS-EEG2 Subject 1 files ready in:", DATA_DIR)
+    print(f"\nAll THINGS-EEG2 files ready in: {DATA_DIR}")
 
 
 if __name__ == "__main__":

@@ -23,6 +23,8 @@
 | **EEGEYES v2** *(Transformer + Conv, `legacy/`)* | 17 | `4.0%` | `30.5%` | `65.5%` | `79.5%` |
 | **EEGEYES v3 (8ch)** *(`O1, Oz, O2, PO7, PO3, POz, PO4, PO8`, val-selected)* | **8** | **`7.5%`** *(5.9% mean)* | **`22.0%`** | **`51.5%`** | **`71.0%`** |
 | **EEGEYES v3 (17ch)** *(`scripts/train/train_clip_v3.py`, val-selected)* | **17** | **`5.0%`** *(6.7% mean)* | **`28.5%`** | **`59.5%`** | **`77.5%`** |
+| **Multi-Subject v3 (Within-Subject, 10-subj mean)** *(`train_multisubject_v3.py`)* | **17** | **`7.6%`** *(mean)* | **`23.3%`** | **`57.1%`** | **`72.5%`** |
+| **Multi-Subject v3 (LOSO, unseen `sub-01`)** *(`train_multisubject_v3.py`)* | **17** | **`3.5%`** *(3.5% mean)* | **`7.0%`** *(9.0% @20)* | **`35.0%`** | **`47.0%`** |
 
 > *Protocol note: `EEGEYES v3` trains on `1,454` concepts, selects checkpoints strictly on a `200`-concept disjoint validation split, and evaluates the `200` official `THINGS-EEG2` test concepts only once at the end.*
 
@@ -48,7 +50,7 @@ EEGEYES/
 ├── eeg_eyes/                   # Reusable models (EEGEncoderV3, EEGPixelDecoder, ImageryBridgeModel) & losses
 ├── scripts/
 │   ├── data/                   # download_thingseeg.py, explore_thingseeg.py, extract_clip.py
-│   ├── train/                  # train_clip_v3.py, train_pixel_prior.py, train_imagination.py
+│   ├── train/                  # train_clip_v3.py, train_multisubject_v3.py, train_pixel_prior.py, train_imagination.py
 │   └── eval/                   # visualize_predictions.py
 ├── legacy/                     # Early v1/v2 baselines kept for reference
 ├── notebooks/                  # EEGEYES_Colab.ipynb (end-to-end Colab T4 Diffusion demo)
